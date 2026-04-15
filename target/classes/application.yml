@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: health-agent
+  datasource:
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/health_agent?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Hong_Kong&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:hillary130567}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DATABASE:0}
+      timeout: 3s
+
+server:
+  port: ${SERVER_PORT:8080}
+
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    cache-enabled: false
+    jdbc-type-for-null: 'NULL'
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+logging:
+  level:
+    com.example.healthagent: info
+    org.mybatis: info
+
+health-agent:
+  ai:
+    enabled: ${HEALTH_AGENT_AI_ENABLED:true}
+    base-url: ${HEALTH_AGENT_AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    model-name: ${HEALTH_AGENT_AI_MODEL_NAME:qwen3-max-2026-01-23}
+    api-key: ${OPENAI_API_KEY:}
+    temperature: ${HEALTH_AGENT_AI_TEMPERATURE:0.7}
+  memory:
+    short-term:
+      max-turns: ${HEALTH_AGENT_MEMORY_SHORT_TERM_MAX_TURNS:8}
+      ttl-hours: ${HEALTH_AGENT_MEMORY_SHORT_TERM_TTL_HOURS:24}
