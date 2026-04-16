@@ -7,6 +7,20 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.example.healthagent.agent.AgentOrchestrator;
+import com.example.healthagent.agent.HealthQaHandler;
+import com.example.healthagent.agent.IntentClassifier;
+import com.example.healthagent.agent.MemoryContextBuilder;
+import com.example.healthagent.agent.ReminderHandler;
+import com.example.healthagent.agent.TaskDraftFactory;
+import com.example.healthagent.agent.TrendQueryHandler;
+import com.example.healthagent.agent.skill.SkillRegistry;
+import com.example.healthagent.agent.skill.PersonalHealthCoachSkillImpl;
+import com.example.healthagent.agent.tool.MemoryToolImpl;
+import com.example.healthagent.agent.tool.RagToolImpl;
+import com.example.healthagent.agent.tool.ReminderTaskToolImpl;
+import com.example.healthagent.agent.tool.TrendAnalysisToolImpl;
+import com.example.healthagent.agent.toolcalling.ModelToolCallingHandler;
 import com.example.healthagent.dto.agent.AgentChatRequest;
 import com.example.healthagent.service.LongTermMemoryService;
 import com.example.healthagent.service.ProfileService;
@@ -50,18 +64,49 @@ class AgentChatIntradayTrendRoutingTests {
     @Mock
     private ObjectProvider<ChatModel> generalChatModelProvider;
 
+    @Mock
+    private ModelToolCallingHandler modelToolCallingHandler;
+
     private AgentChatServiceImpl agentChatService;
 
     @BeforeEach
     void setUp() {
+        IntentClassifier intentClassifier = new IntentClassifier();
+        TaskDraftFactory taskDraftFactory = new TaskDraftFactory();
+        MemoryToolImpl memoryTool = new MemoryToolImpl(shortTermMemoryService, longTermMemoryService);
+        TrendAnalysisToolImpl trendAnalysisTool = new TrendAnalysisToolImpl(trendAnalysisService);
+        RagToolImpl ragTool = new RagToolImpl(ragService);
+        ReminderTaskToolImpl reminderTaskTool = new ReminderTaskToolImpl(reminderTaskService);
+        PersonalHealthCoachSkillImpl personalHealthCoachSkill = new PersonalHealthCoachSkillImpl(
+            trendAnalysisTool,
+            ragTool,
+            memoryTool,
+            new MemoryContextBuilder(memoryTool),
+            taskDraftFactory,
+            generalChatModelProvider
+        );
+        TrendQueryHandler trendQueryHandler = new TrendQueryHandler(trendAnalysisTool, taskDraftFactory);
+        ReminderHandler reminderHandler = new ReminderHandler(reminderTaskTool);
+        HealthQaHandler healthQaHandler = new HealthQaHandler(
+            ragTool,
+            new MemoryContextBuilder(memoryTool),
+            intentClassifier,
+            taskDraftFactory,
+            personalHealthCoachSkill,
+            modelToolCallingHandler,
+            generalChatModelProvider
+        );
         agentChatService = new AgentChatServiceImpl(
-            trendAnalysisService,
-            reminderTaskService,
-            ragService,
+            new AgentOrchestrator(
+                intentClassifier,
+                trendQueryHandler,
+                reminderHandler,
+                healthQaHandler,
+                new SkillRegistry(List.of(personalHealthCoachSkill))
+            ),
             shortTermMemoryService,
             longTermMemoryService,
-            profileService,
-            generalChatModelProvider
+            profileService
         );
         when(shortTermMemoryService.getRecentConversation("session-1")).thenReturn(List.of());
         doNothing().when(shortTermMemoryService).appendConversationTurns(anyString(), anyList());

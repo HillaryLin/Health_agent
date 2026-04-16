@@ -39,11 +39,17 @@
 - `HEALTH_AGENT_AI_MODEL_NAME`
 - `OPENAI_API_KEY`
 - `HEALTH_AGENT_AI_TEMPERATURE`
+- `HEALTH_AGENT_TOOL_CALLING_MODE`
 
 当前默认模型配置：
 - Base URL：`https://dashscope.aliyuncs.com/compatible-mode/v1`
 - Model：`qwen3-max-2026-01-23`
 - API Key：从 `OPENAI_API_KEY` 读取
+- Tool Calling Mode：`json`
+
+说明：
+- `HEALTH_AGENT_TOOL_CALLING_MODE=json` 为当前默认稳定策略。
+- `HEALTH_AGENT_TOOL_CALLING_MODE=langchain4j` 当前为预留策略，会在未产出结果时回退 JSON 策略。
 
 ### 短期记忆配置
 - `HEALTH_AGENT_MEMORY_SHORT_TERM_MAX_TURNS`

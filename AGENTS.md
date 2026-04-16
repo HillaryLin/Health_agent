@@ -17,6 +17,8 @@
 - 每一步先输出实现方案总结，预估推理强度，等我确认后再改代码。
 - 每一步完成后，更新 `docs/HANDOFF.md`。
 - 完成每个阶段后，同步更新 `docs/HANDOFF.md`。
+- 后续按“学习项目”的方式推进，不只说明改哪里，还要说明为什么这样设计，并指出当前步骤的技术重点与学习重点。
+- 每次讲清楚一个“项目重点”或“面试高频问题”后，同步更新 `docs/project-highlights.md`。
 - 当模块结构、表结构、接口或部署方式发生变化时，同步更新：
   - `docs/architecture.md`
   - `docs/database.md`
@@ -31,6 +33,8 @@
 - 当前项目文档分为：
   - `docs/HANDOFF.md`：开发进度与交接
   - `docs/architecture.md`：系统架构、模块职责、调用链
+  - `docs/agent.md`：Agent 学习主线、Orchestrator / Skill / Tool / Memory / RAG 演进设计
+  - `docs/project-highlights.md`：项目亮点、面试表达、重点模块讲解与常见问答
   - `docs/database.md`：表设计、字段含义、表关系
   - `docs/api.md`：接口地址、入参、出参、功能说明
   - `docs/deploy.md`：本地启动、环境变量、数据库初始化、部署步骤

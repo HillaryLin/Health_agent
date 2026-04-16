@@ -17,6 +17,9 @@
 ## 当前模块结构
 - `common`
   - 统一返回体、异常处理、枚举
+- `agent`
+  - Agent 编排辅助对象与轻量组件
+  - Tool / Skill / 处理器
 - `config`
   - MyBatis-Plus 配置
   - LangChain4j / Qwen 配置
@@ -34,6 +37,8 @@
   - 业务服务实现
 - `memory`
   - 短期对话记忆对象
+- `rag`
+  - 文档切分、本地 embedding、内存向量库、检索器
 - `vo`
   - 接口出参对象
 
@@ -82,6 +87,8 @@
 - 主要对象：
   - `TrendAnalysisService`
   - `TrendAnalysisServiceImpl`
+  - `TrendAnalysisTool`
+  - `TrendAnalysisToolImpl`
   - `AnalysisController`
 
 ### 5. 提醒任务模块
@@ -93,6 +100,8 @@
 - 主要对象：
   - `ReminderTask`
   - `ReminderTaskService`
+  - `ReminderTaskTool`
+  - `ReminderTaskToolImpl`
   - `ReminderTaskController`
 
 ### 6. Agent Chat 模块
@@ -104,36 +113,113 @@
   - 健康问答与建议问答
   - 基于短期记忆的追问承接
   - 基于长期记忆的个性化上下文增强
+  - 基于多 tool 编排的健康教练建议
 - 当前职责定位：
   - 面向用户会话场景的主入口
   - 用户自然语言问题优先走 `/api/agent/chat`
   - 再由 Agent 内部路由到趋势分析、提醒任务、RAG、模型回答等能力
+- 当前已完成第一刀轻量重构：
+  - `IntentClassifier`：负责意图、主题、指标、天数、follow-up 的轻量识别
+  - `TaskDraftFactory`：负责建议项与结构化提醒草案生成
+  - `AgentChatServiceImpl` 开始从“大而全实现类”收敛为编排入口
+- 当前已完成第二刀重构：
+  - `TrendQueryHandler`：负责趋势分析分支的完整处理
+  - 包括近 N 天趋势、日内趋势、趋势类响应组装与趋势场景提醒草案推荐
+- 当前已完成第三刀重构：
+  - `ReminderHandler`：负责提醒创建分支的完整处理
+  - 包括任务类型识别、重复规则解析、时间解析、提醒创建与提醒类响应组装
+- 当前已完成第四刀重构：
+  - `HealthQaHandler`：负责一般问答、健康问答与 follow-up 分支的完整处理
+  - 包括 RAG 检索、Qwen 调用、长期记忆上下文拼装、静态兜底回复与 follow-up 提示增强
+- 当前已完成第 5 刀整理：
+  - `MemoryContextBuilder`：负责长期记忆筛选、知识上下文拼装、最近对话上下文拼装以及通用 prompt 组装
+  - `HealthQaHandler` 进一步收敛为问答编排与模型调用入口
+- 当前已完成 Orchestrator 轻量重构：
+  - `AgentOrchestrator`：负责意图识别、主分支路由、handler 调用和响应主题解析
+  - `AgentExecutionResult`：负责封装本轮意图上下文、响应对象和落记忆所需主题
+  - `AgentChatServiceImpl` 进一步收敛为 session 管理、短期记忆落盘、长期记忆沉淀的 service 边界
+- 当前已开始进入 Skill 阶段：
+  - `PersonalHealthCoachSkill`：第一条复杂 Skill
+  - 负责在建议型问答和改善型 follow-up 场景中编排 `TrendAnalysisTool + RagTool + MemoryTool + Qwen + TaskDraftFactory`
+  - `SkillRegistry`：作为后续多 Skill 扩展入口，当前先注册已有复杂 Skill
+  - 当前先支持：
+    - `sleep`
+    - `heart_rate`
+    - `activity`
+    - `spo2`
+    - `fatigue`
+  - 设计上已预留未来扩展：
+    - `diet`
+    - `weight`
+    - 其他健康主题
 - 主要对象：
   - `AgentChatService`
   - `AgentChatServiceImpl`
   - `AgentController`
+  - `AgentOrchestrator`
+  - `AgentExecutionResult`
+  - `IntentClassifier`
+  - `TaskDraftFactory`
+  - `TrendQueryHandler`
+  - `ReminderHandler`
+  - `HealthQaHandler`
+  - `MemoryContextBuilder`
+  - `SkillRegistry`
+  - `PersonalHealthCoachSkill`
 
 ### 7. RAG 模块
-- 当前为最小实现，不是向量检索
-- 通过 `knowledge_document` 做规则/关键词召回
-- 将召回内容拼接进模型上下文
+- 当前已升级为本地向量检索 MVP
+- 通过 `knowledge_document` 读取启用文档
+- 通过 `DocumentSplitter` 将长文档切成 chunk
+- 通过 `DeterministicEmbeddingService` 生成本地确定性向量
+- 通过 `InMemoryVectorStoreService` 做内存向量召回
+- 通过 `RagRetriever` 输出与原 `RagService` 兼容的知识片段
+- `RagServiceImpl` 优先走向量召回，向量结果为空或异常时回退关键词/规则召回
+- 当前不是生产级向量数据库方案，重点是跑通标准 RAG 管线
 - 主要对象：
   - `RagService`
   - `RagServiceImpl`
+  - `RagTool`
+  - `RagToolImpl`
+  - `DocumentChunk`
+  - `DocumentSplitter`
+  - `DeterministicEmbeddingService`
+  - `InMemoryVectorStoreService`
+  - `RagRetriever`
 
 ### 8. 短期记忆模块
 - 基于 Redis 存储最近多轮对话
 - 以 `sessionId` 作为 key
-- 当前存储内容：
+- 当前已升级成：
+  - 最近窗口对话
+  - 历史会话摘要
+  - 当前主题摘要
+- 最近窗口中的 turn 结构包括：
   - `role`
   - `intent`
   - `topic`
   - `content`
   - `timestamp`
+- 当前摘要内容包括：
+  - 最近讨论主题
+  - 已形成的关键结论
+  - 已给出的建议或任务
+  - 按 topic 维护的简短历史摘要
+- 当前压缩策略：
+  - 已支持规则型压缩与模型型压缩
+  - 通过 `health-agent.memory.short-term.compression-mode` 切换
+  - 模型不可用或模型输出不可解析时自动回退到规则压缩
+  - 超出窗口后自动把旧对话压进摘要
 - 主要对象：
   - `ShortTermConversationTurn`
+  - `SessionMemorySummary`
+  - `ConversationMemoryCompressor`
+  - `ConversationCompressor`
+  - `ModelBasedConversationCompressor`
   - `ShortTermMemoryService`
   - `ShortTermMemoryServiceImpl`
+  - `MemoryTool`
+  - `MemoryToolImpl`
 
 ### 9. 长期记忆模块
 - 基于 MySQL 的 `long_term_memory`
@@ -150,8 +236,48 @@
 - 主要对象：
   - `LongTermMemoryService`
   - `LongTermMemoryServiceImpl`
+  - `MemoryTool`
+  - `MemoryToolImpl`
 
-### 10. 接口文档模块
+### 10. 健康数据 Tool 模块
+- 当前作为 Agent 学习主线中的数据访问型 Tool
+- 负责对每日汇总、某天详情和指标明细查询能力做统一包装
+- 主要对象：
+  - `HealthDataTool`
+  - `HealthDataToolImpl`
+
+### 11. ToolRegistry 模块
+- 当前作为模型 Tool Calling 的前置能力
+- 负责集中管理：
+  - 工具名称
+  - 工具描述
+  - 参数元信息
+  - 动态执行映射
+- 当前不是模型自动调用工具，只是先打通“动态 tool call -> 强类型 Tool”的桥
+- 主要对象：
+  - `AgentToolDefinition`
+  - `AgentToolParameter`
+  - `AgentToolCall`
+  - `AgentToolResult`
+  - `ToolRegistry`
+  - `DefaultToolRegistry`
+
+### 12. 模型 Tool Calling 模块
+- 当前已升级为可切换策略结构
+- 默认策略仍为 JSON Tool Calling MVP
+- 已预留 LangChain4j 原生 Tool Calling 策略入口
+- 当前只开放只读工具，避免模型直接执行有副作用操作
+- 主要对象：
+  - `ModelToolPlan`
+  - `ModelToolCallPlanner`
+  - `ModelToolCallingHandler`
+  - `ToolCallingRequest`
+  - `ToolCallingStrategy`
+  - `JsonToolCallingStrategy`
+  - `LangChain4jToolCallingStrategy`
+  - `ToolCallingStrategyRouter`
+
+### 13. 接口文档模块
 - 当前已接入 OpenAPI 3 / Swagger UI
 - 可通过 `/v3/api-docs` 生成标准 OpenAPI 文档
 - 可通过 `/swagger-ui/index.html` 进行在线接口调试
@@ -175,6 +301,8 @@
 `AgentController`
 -> `AgentChatService`
 -> `AgentChatServiceImpl`
+-> `TrendQueryHandler`
+-> `TrendAnalysisTool`
 -> `TrendAnalysisService`
 -> `TrendAnalysisServiceImpl`
 -> 分流：
@@ -197,17 +325,84 @@
 `AgentController`
 -> `AgentChatService`
 -> `AgentChatServiceImpl`
+-> 读取短期记忆
+-> `AgentOrchestrator`
+-> `IntentClassifier`
 -> 分流：
-  - 趋势分析 -> `TrendAnalysisService`
-  - 提醒创建 -> `ReminderTaskService`
-  - 健康问答 -> `RagService` + `generalChatModel`
--> 短期记忆读写 -> `ShortTermMemoryService`
--> 长期记忆读写 -> `LongTermMemoryService`
--> Redis
+  - 趋势分析 -> `TrendQueryHandler`
+  - 提醒创建 -> `ReminderHandler`
+  - 一般问答 / 健康问答 / follow-up -> `HealthQaHandler`
+    - 建议型问答 / 改善型 follow-up -> `PersonalHealthCoachSkill`
+-> `TrendAnalysisTool / ReminderTaskTool / RagTool / MemoryTool`
+-> `MemoryContextBuilder`
+-> `AgentExecutionResult`
+-> 短期记忆写入 -> `ShortTermMemoryService`
+-> 长期记忆写入 -> `LongTermMemoryService`
+-> Redis / MySQL
 
 说明：
 - 这是用户自然语言主入口调用链。
 - 趋势分析、提醒创建、知识问答、追问承接都从这里统一进入。
+- 建议型问答已经开始通过 `PersonalHealthCoachSkill` 进行多 tool 编排，而不再只是单一能力调用。
+- 当前进入模型前的上下文，已从“只拼最近几轮对话”升级成“历史会话摘要 + 最近窗口原文”。
+- 当前进一步升级为“历史会话摘要 + 当前主题摘要 + 最近窗口原文”。
+- 当前 `AgentChatServiceImpl` 不再直接负责主分支 if/else 路由，主路由已迁移到 `AgentOrchestrator`。
+
+### ToolRegistry 调用链
+`AgentToolCall`
+-> `ToolRegistry`
+-> `DefaultToolRegistry`
+-> 分流：
+  - 趋势分析工具 -> `TrendAnalysisTool`
+  - 提醒任务工具 -> `ReminderTaskTool`
+  - RAG 检索工具 -> `RagTool`
+  - 记忆查询工具 -> `MemoryTool`
+-> 底层业务 service
+
+说明：
+- 当前这条链路主要用于验证动态工具调用能力。
+- 后续模型 Tool Calling 会先让模型选择工具并生成参数，再通过这条链路执行。
+
+### 模型 Tool Calling 调用链
+`HealthQaHandler`
+-> `ModelToolCallingHandler`
+-> `ToolCallingStrategyRouter`
+-> 默认 `JsonToolCallingStrategy`
+-> `ModelToolCallPlanner`
+-> Qwen 生成 `ModelToolPlan`
+-> `ToolRegistry.execute(...)`
+-> 对应强类型 Tool
+-> 底层业务 service
+-> 工具结果回填给 Qwen
+-> 最终自然语言回答
+
+说明：
+- 这条链路当前只作为健康问答 / 复杂问法的增强路径。
+- 规则能稳定识别的趋势分析和提醒创建，仍然优先走原有规则链路。
+- 第一版不开放创建提醒、更新状态等写操作工具。
+- 当前可通过 `health-agent.agent.tool-calling.mode` 切换策略。
+- `langchain4j` 策略当前为预留骨架，如果未产生结果会回退到 JSON 策略。
+
+### RAG 向量检索调用链
+`HealthQaHandler / PersonalHealthCoachSkill / ModelToolCallingHandler`
+-> `RagTool`
+-> `RagService`
+-> `RagServiceImpl`
+-> 优先：
+  - `RagRetriever`
+  - `KnowledgeDocumentMapper`
+  - `DocumentSplitter`
+  - `DeterministicEmbeddingService`
+  - `InMemoryVectorStoreService`
+-> 回退：
+  - `KnowledgeDocumentMapper`
+  - 关键词/分类规则排序
+-> `knowledge_document`
+
+说明：
+- 当前向量索引为懒加载内存索引，首次检索时从 MySQL 读取 `ACTIVE` 文档并构建。
+- 当前 embedding 是本地确定性实现，便于学习、测试和离线运行。
+- 后续替换成真实 embedding 模型和 Milvus / Elasticsearch / pgvector 时，优先替换 `EmbeddingService` 与 `VectorStoreService`，上层 `RagTool` 和 Agent 调用链可以保持稳定。
 
 ## 当前 Agent 路由逻辑
 - 用户自然语言问题默认优先走 `/api/agent/chat`
@@ -223,6 +418,6 @@
 ## 当前非目标 / 未完成部分
 - 不做医疗诊断
 - 不做挂号、医生、科室、排班
-- 不做真正向量数据库 RAG
-- 不做复杂 Agent tool-calling 编排
+- 不做生产级向量数据库 RAG
+- 不做复杂多工具链式 tool-calling 编排
 - 不做推送闭环

@@ -1,6 +1,9 @@
 package com.example.healthagent.service.impl;
 
+import com.example.healthagent.memory.ConversationCompressor;
+import com.example.healthagent.memory.ConversationMemoryCompressor;
 import com.example.healthagent.memory.ShortTermConversationTurn;
+import com.example.healthagent.memory.SessionMemorySummary;
 import com.example.healthagent.service.ShortTermMemoryService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,9 +27,13 @@ public class ShortTermMemoryServiceImpl implements ShortTermMemoryService {
     private static final TypeReference<List<ShortTermConversationTurn>> TURN_LIST_TYPE =
         new TypeReference<List<ShortTermConversationTurn>>() {
         };
+    private static final TypeReference<SessionMemorySummary> SUMMARY_TYPE =
+        new TypeReference<SessionMemorySummary>() {
+        };
 
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
+    private final ConversationMemoryCompressor conversationMemoryCompressor;
 
     @Value("${health-agent.memory.short-term.max-turns:8}")
     private int maxTurns;
@@ -52,6 +59,35 @@ public class ShortTermMemoryServiceImpl implements ShortTermMemoryService {
     }
 
     @Override
+    public SessionMemorySummary getConversationSummary(String sessionId) {
+        if (!StringUtils.hasText(sessionId)) {
+            return null;
+        }
+        try {
+            String rawValue = stringRedisTemplate.opsForValue().get(buildSummaryKey(sessionId));
+            if (!StringUtils.hasText(rawValue)) {
+                return null;
+            }
+            return objectMapper.readValue(rawValue, SUMMARY_TYPE);
+        } catch (Exception exception) {
+            log.warn("Failed to read short-term summary for session {}: {}", sessionId, exception.getMessage());
+            return null;
+        }
+    }
+
+    @Override
+    public String getTopicSummary(String sessionId, String topic) {
+        if (!StringUtils.hasText(topic)) {
+            return null;
+        }
+        SessionMemorySummary summary = getConversationSummary(sessionId);
+        if (summary == null || summary.getTopicSummaries() == null) {
+            return null;
+        }
+        return summary.getTopicSummaries().get(topic);
+    }
+
+    @Override
     public void appendConversationTurn(String sessionId, ShortTermConversationTurn turn) {
         appendConversationTurns(sessionId, List.of(turn));
     }
@@ -65,15 +101,29 @@ public class ShortTermMemoryServiceImpl implements ShortTermMemoryService {
         try {
             List<ShortTermConversationTurn> currentTurns = new ArrayList<>(getRecentConversation(sessionId));
             currentTurns.addAll(turns);
-
-            int trimStart = Math.max(0, currentTurns.size() - maxTurns);
-            List<ShortTermConversationTurn> trimmedTurns = new ArrayList<>(currentTurns.subList(trimStart, currentTurns.size()));
+            int overflowSize = Math.max(0, currentTurns.size() - maxTurns);
+            List<ShortTermConversationTurn> overflowTurns = overflowSize == 0
+                ? List.of()
+                : new ArrayList<>(currentTurns.subList(0, overflowSize));
+            List<ShortTermConversationTurn> trimmedTurns = overflowSize == 0
+                ? currentTurns
+                : new ArrayList<>(currentTurns.subList(overflowSize, currentTurns.size()));
+            SessionMemorySummary updatedSummary = overflowTurns.isEmpty()
+                ? getConversationSummary(sessionId)
+                : conversationMemoryCompressor.compress(getConversationSummary(sessionId), overflowTurns);
 
             stringRedisTemplate.opsForValue().set(
                 buildKey(sessionId),
                 objectMapper.writeValueAsString(trimmedTurns),
                 Duration.ofHours(ttlHours)
             );
+            if (updatedSummary != null) {
+                stringRedisTemplate.opsForValue().set(
+                    buildSummaryKey(sessionId),
+                    objectMapper.writeValueAsString(updatedSummary),
+                    Duration.ofHours(ttlHours)
+                );
+            }
         } catch (Exception exception) {
             log.warn("Failed to write short-term memory for session {}: {}", sessionId, exception.getMessage());
         }
@@ -81,5 +131,9 @@ public class ShortTermMemoryServiceImpl implements ShortTermMemoryService {
 
     private String buildKey(String sessionId) {
         return "health-agent:memory:session:" + sessionId;
+    }
+
+    private String buildSummaryKey(String sessionId) {
+        return "health-agent:memory:session-summary:" + sessionId;
     }
 }

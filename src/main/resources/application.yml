@@ -30,6 +30,9 @@ logging:
     org.mybatis: info
 
 health-agent:
+  agent:
+    tool-calling:
+      mode: ${HEALTH_AGENT_TOOL_CALLING_MODE:json}
   ai:
     enabled: ${HEALTH_AGENT_AI_ENABLED:true}
     base-url: ${HEALTH_AGENT_AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
@@ -40,3 +43,4 @@ health-agent:
     short-term:
       max-turns: ${HEALTH_AGENT_MEMORY_SHORT_TERM_MAX_TURNS:8}
       ttl-hours: ${HEALTH_AGENT_MEMORY_SHORT_TERM_TTL_HOURS:24}
+      compression-mode: ${HEALTH_AGENT_MEMORY_SHORT_TERM_COMPRESSION_MODE:rule}

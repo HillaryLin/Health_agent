@@ -7,6 +7,8 @@
 - 当前已建立项目文档体系：
   - `docs/HANDOFF.md`
   - `docs/architecture.md`
+  - `docs/agent.md`
+  - `docs/project-highlights.md`
   - `docs/database.md`
   - `docs/api.md`
   - `docs/deploy.md`
@@ -93,6 +95,68 @@
   - 不静默自动建任务
   - 先给前端或用户一个可确认的标准任务草案
   - 当前会在睡眠、活动、心率、血氧相关回答中按主题生成
+- 已完成 `AgentChatServiceImpl` 第一刀轻量重构：
+  - 抽出 `IntentClassifier`
+  - 抽出 `TaskDraftFactory`
+  - `AgentChatServiceImpl` 开始只保留编排职责
+  - 已完成回归验证，`./mvnw test` 通过
+- 已完成 `AgentChatServiceImpl` 第二刀重构：
+  - 抽出 `TrendQueryHandler`
+  - 趋势分析相关的路由、响应组装、趋势场景提醒草案逻辑已迁出主类
+  - 已补充 `TrendQueryHandlerTests`
+  - `./mvnw test` 通过
+- 已完成 `AgentChatServiceImpl` 第三刀重构：
+  - 抽出 `ReminderHandler`
+  - 提醒创建相关的任务类型识别、重复规则解析、时间解析、任务创建与响应组装逻辑已迁出主类
+  - 已补充 `ReminderHandlerTests`
+  - `./mvnw test` 通过
+- 已完成 `AgentChatServiceImpl` 第四刀重构：
+  - 抽出 `HealthQaHandler`
+  - 一般问答、健康问答、follow-up、RAG 检索、Qwen 调用与长期记忆上下文拼装逻辑已迁出主类
+  - 已补充 `HealthQaHandlerTests`
+  - `./mvnw test` 通过
+- 已完成第 5 刀整理：
+  - 抽出 `MemoryContextBuilder`
+  - 长期记忆筛选、知识上下文拼装、最近对话上下文拼装与通用 prompt 组装逻辑已从 `HealthQaHandler` 中继续迁出
+  - `./mvnw test` 通过
+- 已完成第一条 Tool 样板链路：
+  - 新增 `TrendAnalysisTool` 与 `TrendAnalysisToolImpl`
+  - `TrendQueryHandler` 已从直接依赖 `TrendAnalysisService` 改为依赖 `TrendAnalysisTool`
+  - 已补充 `TrendAnalysisToolImplTests`
+  - `./mvnw test` 通过
+- 已完成第一批 Tool 体系落地：
+  - 新增 `ReminderTaskTool / ReminderTaskToolImpl`
+  - 新增 `RagTool / RagToolImpl`
+  - 新增 `MemoryTool / MemoryToolImpl`
+  - 新增 `HealthDataTool / HealthDataToolImpl`
+  - `ReminderHandler` 已切到 `ReminderTaskTool`
+  - `HealthQaHandler` 已切到 `RagTool`
+  - `MemoryContextBuilder` 已切到 `MemoryTool`
+  - 已补充多组 Tool 单测
+  - `./mvnw test` 通过
+- 已落地第一条复杂 Skill：
+  - 新增 `PersonalHealthCoachSkill / PersonalHealthCoachSkillImpl`
+  - 当前由 `HealthQaHandler` 在建议型问答和改善型 follow-up 场景中委派调用
+  - 会编排：
+    - `TrendAnalysisTool`
+    - `RagTool`
+    - `MemoryTool`
+    - `TaskDraftFactory`
+    - `Qwen`
+  - 当前主题支持：
+    - `sleep`
+    - `heart_rate`
+    - `activity`
+    - `spo2`
+    - `fatigue`
+  - 已补充 `PersonalHealthCoachSkillTests`
+  - `./mvnw test` 通过
+- 已补充 Agent 学习主线文档：
+  - 新增 `docs/agent.md`
+  - 用于单独承接 Orchestrator / Skill / Tool / Memory / RAG 的演进设计与学习重点
+- 已补充项目重点 / 面试表达文档：
+  - 新增 `docs/project-highlights.md`
+  - 用于沉淀项目亮点、面试高频问题、重点模块讲解和后续项目表达
 - 已收敛接口职责文档：
   - `/api/agent/chat` 作为用户自然语言统一入口
   - `/api/analysis/trend` 等结构化接口主要服务前端页面、图表和卡片
@@ -110,17 +174,156 @@
   - `POST /api/agent/chat`
   - `message = "我最近睡眠怎么样"`
   - 回答后 `long_term_memory` 会写入 `last_conclusion_sleep`
+- 已完成短期记忆升级：
+  - 新增 `SessionMemorySummary`
+  - 新增 `ConversationCompressor`
+  - `ShortTermMemoryService` 已从“只读写最近窗口”升级成“最近窗口 + 会话摘要”
+  - `MemoryTool` 已支持读取会话摘要
+  - `MemoryContextBuilder` 已开始把“历史会话摘要 + 最近窗口原文”一起拼进 prompt
+  - 已补充：
+    - `ConversationCompressorTests`
+    - `MemoryContextBuilderTests`
+    - `MemoryToolImplTests` 摘要代理验证
+    - `AgentChatShortTermMemoryTests` 窗口溢出摘要验证
+  - `./mvnw test` 通过
+- 已完成摘要压缩策略升级：
+  - 新增 `ConversationMemoryCompressor`
+  - 新增 `ModelBasedConversationCompressor`
+  - 新增 `MemoryCompressionConfig`
+  - 当前支持：
+    - `rule` 压缩模式
+    - `model` 压缩模式
+  - 新增配置：
+    - `health-agent.memory.short-term.compression-mode`
+  - 模型不可用或模型输出不可解析时，会自动回退到规则压缩
+  - 已补充：
+    - `ModelBasedConversationCompressorTests`
+    - `MemoryCompressionConfigTests`
+  - `./mvnw test` 通过
+- 已完成短期记忆分主题摘要：
+  - `SessionMemorySummary` 增加 `topicSummaries`
+  - `ConversationCompressor` 会按 `topic` 生成简短主题摘要
+  - `ModelBasedConversationCompressor` 支持解析模型返回的 `topicSummaries`
+  - `ShortTermMemoryService / MemoryTool` 增加 `getTopicSummary(sessionId, topic)`
+  - `MemoryContextBuilder` 已把“当前主题摘要”拼进 prompt
+  - 当前上下文结构为：
+    - 历史会话总摘要
+    - 当前主题摘要
+    - 最近窗口原文
+  - `./mvnw test` 通过
+- 已完成 `ToolRegistry MVP`：
+  - 新增 `AgentToolDefinition`
+  - 新增 `AgentToolParameter`
+  - 新增 `AgentToolCall`
+  - 新增 `AgentToolResult`
+  - 新增 `ToolRegistry`
+  - 新增 `DefaultToolRegistry`
+  - 当前已注册：
+    - `analyze_sleep_trend`
+    - `analyze_heart_rate_trend`
+    - `analyze_activity_trend`
+    - `analyze_spo2_trend`
+    - `analyze_daily_heart_rate_trend`
+    - `analyze_daily_spo2_trend`
+    - `create_reminder_task`
+    - `query_reminder_tasks`
+    - `update_reminder_status`
+    - `search_health_knowledge`
+    - `query_long_term_memory`
+    - `query_topic_summary`
+  - 已补充 `DefaultToolRegistryTests`
+  - `./mvnw test` 通过
+- 已完成 `模型 Tool Calling MVP`：
+  - 新增 `ModelToolPlan`
+  - 新增 `ModelToolCallPlanner`
+  - 新增 `ModelToolCallingHandler`
+  - 当前流程：
+    - 模型读取只读工具目录
+    - 模型输出 JSON tool plan
+    - Java 解析并调用 `ToolRegistry`
+    - 工具结果回填给模型
+    - 模型生成最终回答
+  - 当前只开放只读工具，不开放创建/更新类工具
+  - 已接入 `HealthQaHandler` 的健康问答 / 复杂问法增强路径
+  - 已补充：
+    - `ModelToolCallPlannerTests`
+    - `ModelToolCallingHandlerTests`
+  - `./mvnw test` 通过
+- 已完成 `RAG 向量化 MVP`：
+  - 新增 `rag` 包
+  - 新增 `DocumentChunk`
+  - 新增 `DocumentSplitter / SimpleDocumentSplitter`
+  - 新增 `EmbeddingService / DeterministicEmbeddingService`
+  - 新增 `VectorStoreService / InMemoryVectorStoreService`
+  - 新增 `RagRetriever`
+  - `RagServiceImpl` 已升级为向量召回优先、关键词/规则召回兜底
+  - 已补充：
+    - `SimpleDocumentSplitterTests`
+    - `DeterministicEmbeddingServiceTests`
+    - `InMemoryVectorStoreServiceTests`
+    - `RagRetrieverTests`
+    - `RagServiceImplTests`
+  - `./mvnw test -q` 通过
+- 已完成 `AgentOrchestrator + SkillRegistry` 轻量重构：
+  - 新增 `AgentOrchestrator`
+  - 新增 `AgentExecutionResult`
+  - 新增 `AgentSkill`
+  - 新增 `SkillRegistry`
+  - `PersonalHealthCoachSkill` 已接入通用 `AgentSkill` 协议
+  - `AgentChatServiceImpl` 已从直接 handler if/else 分发，收敛为 session、短期记忆、长期记忆的 service 边界
+  - 已补充：
+    - `AgentOrchestratorTests`
+    - `SkillRegistryTests`
+  - `./mvnw test -q` 通过
+- 已完成 `Tool Calling Strategy` 策略化重构：
+  - 新增 `ToolCallingRequest`
+  - 新增 `ToolCallingStrategy`
+  - 新增 `JsonToolCallingStrategy`
+  - 新增 `LangChain4jToolCallingStrategy`
+  - 新增 `ToolCallingStrategyRouter`
+  - `ModelToolCallingHandler` 已收敛为统一入口，默认通过 router 选择策略
+  - 新增配置：
+    - `health-agent.agent.tool-calling.mode`
+    - 环境变量：`HEALTH_AGENT_TOOL_CALLING_MODE`
+  - 当前默认策略仍为 `json`
+  - `langchain4j` 策略当前为预留骨架，未产出结果时回退 JSON 策略
+  - 已补充：
+    - `ToolCallingStrategyRouterTests`
+  - `./mvnw test -q` 通过
+- 已完成 `v1.1` 提交前工程清理：
+  - 新增 `.gitignore`
+  - 忽略 `target/`
+  - 忽略 `.idea/`
+  - 忽略 `.env*`、`*.log`、`.DS_Store`、`*.iml`
+  - 已将历史误跟踪的 `target/` 构建产物从 Git 索引移除
+  - 已将历史误跟踪的 `.idea/` IDE 配置从 Git 索引移除
+  - 本地文件保留，只是不再参与提交
 
 ## 当前风险 / 注意点
 - 短期记忆虽然已经有结构化 `topic`，但当前主题识别规则仍是轻量规则，不是完整意图状态机。
-- 当前 RAG 为关键词/规则检索，不是向量检索。
+- 当前 RAG 已是本地向量检索 MVP，但还不是生产级向量数据库方案。
+- 当前 embedding 是本地确定性实现，适合学习和单测，不等同于真实语义 embedding 模型。
+- 当前向量索引是内存懒加载索引，应用重启后会重新从 `knowledge_document` 构建。
 - 血压字段已建模入库，但第一版不参与分析。
-- 长期记忆实体和基础服务已存在，但还没有接进 Agent 主链路。
 - 当前“今天/今天一天”的日内趋势，出于演示稳定性，会按用户最近一个有数据的健康日期去查当天明细，而不是强依赖系统自然日。
 - 当前 `health_daily_summary` 与 `health_metric_record` 的演示均为同一业务日期 `2026-04-14`，但汇总值与明细值仍是演示数据，不保证逐字段严格反算一致。
 - 当前长期记忆写入规则仍是轻量规则，不是复杂的用户画像抽取或记忆评分系统。
 - 当前代码层面仍同时保留结构化趋势接口和 Agent 趋势路由，两者职责已经在文档中区分清楚。
 - 当前 `recommendedTaskDraft` 只是推荐草案，不会替代真正的任务创建接口。
+- 当前已完成 Orchestrator 轻量重构，`AgentChatServiceImpl` 已基本收敛为“session + 记忆落盘 + 调用 orchestrator”。
+- 当前文档体系已增加 `docs/agent.md`，后续 Agent 学习主线优先记录在该文档中，而不是继续全部挤在总架构文档里。
+- 当前文档体系已增加 `docs/project-highlights.md`，后续每讲清楚一个项目重点或面试高频问题时，都应同步沉淀到该文档中。
+- 当前已完成第一批 Tool 体系、ToolRegistry MVP 和模型 Tool Calling MVP。
+- 当前已经有第一条复杂 Skill 样板和轻量 `SkillRegistry`，但还没有更多具备不同编排策略的 Skill。
+- 当前 `PersonalHealthCoachSkill` 的主题模型已开始为未来 `diet / weight` 扩展留口，但底层数据表和 tool 还未覆盖这些主题。
+- 当前短期记忆压缩仍是规则型压缩，不是模型摘要，也还没有做分主题摘要或记忆评分。
+- 当前虽然已支持模型摘要压缩，但第一版仍未做：
+  - 摘要质量评估
+  - 模型摘要与规则摘要效果对比打分
+- 当前已支持分主题摘要，但还没有做分主题摘要质量评估或分主题记忆淘汰策略。
+- 当前模型 Tool Calling 已有策略化入口，但 JSON 策略仍只支持单工具调用，不支持多工具链式调用。
+- 当前模型 Tool Calling 第一版只开放只读工具，写操作工具仍需用户确认机制后再开放。
+- 当前 `LangChain4jToolCallingStrategy` 只是预留骨架，还未实装 LangChain4j 原生 tool calling API。
 
 ## 下一步建议
 - 如需方便 Apifox 调试，可直接基于 `/v3/api-docs` 导入项目接口。
@@ -128,6 +331,13 @@
   - 今天白天血氧波动大吗
   - 今天心率变化大吗
   - 某个具体日期的日内趋势
+- 继续推进 Agent 编排层重构：
+  - 如需继续细化，可进一步拆时间解析、建议模板、prompt 策略对象或 Skill 选择策略
+- 继续推进 Agent 学习主线：
+  - `模型摘要质量评估`
+  - `分主题记忆淘汰策略`
+  - `RAG 生产化增强`
+  - `LangChain4j 原生 Tool Calling 实装`
 - 继续增强 follow-up 场景，例如：
   - 那要注意什么？
   - 这个正常吗？

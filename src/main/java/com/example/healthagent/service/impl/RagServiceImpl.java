@@ -3,6 +3,7 @@ package com.example.healthagent.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.healthagent.entity.KnowledgeDocument;
 import com.example.healthagent.mapper.KnowledgeDocumentMapper;
+import com.example.healthagent.rag.RagRetriever;
 import com.example.healthagent.service.RagService;
 import java.util.Collections;
 import java.util.Comparator;
@@ -20,6 +21,7 @@ import org.springframework.util.StringUtils;
 public class RagServiceImpl implements RagService {
 
     private final KnowledgeDocumentMapper knowledgeDocumentMapper;
+    private final RagRetriever ragRetriever;
 
     @Override
     public List<KnowledgeDocument> searchKnowledge(String query, Integer limit) {
@@ -27,6 +29,11 @@ public class RagServiceImpl implements RagService {
             return Collections.emptyList();
         }
         int safeLimit = limit == null || limit <= 0 ? 5 : Math.min(limit, 20);
+        List<KnowledgeDocument> vectorDocuments = searchByVector(query, safeLimit);
+        if (!vectorDocuments.isEmpty()) {
+            return vectorDocuments;
+        }
+
         List<KnowledgeDocument> documents = knowledgeDocumentMapper.selectList(
             new LambdaQueryWrapper<KnowledgeDocument>()
                 .eq(KnowledgeDocument::getStatus, "ACTIVE")
@@ -56,6 +63,14 @@ public class RagServiceImpl implements RagService {
         }
 
         return documents.stream().limit(safeLimit).toList();
+    }
+
+    private List<KnowledgeDocument> searchByVector(String query, int safeLimit) {
+        try {
+            return ragRetriever.retrieve(query, safeLimit);
+        } catch (RuntimeException ex) {
+            return Collections.emptyList();
+        }
     }
 
     private int calculateScore(
